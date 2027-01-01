@@ -40,9 +40,9 @@ add_executable (testdevicems testdevicems.cpp)
 add_dependencies (testdevicems noson)
 target_link_libraries (testdevicems noson)
 
-add_executable (testsslwget testsslwget.cpp)
-add_dependencies (testsslwget noson)
-target_link_libraries (testsslwget noson)
+add_executable (wgettest wgettest.cpp)
+add_dependencies (wgettest noson)
+target_link_libraries (wgettest noson)
 
 if (FLACXX_FOUND AND FLAC_FOUND)
   include_directories (BEFORE SYSTEM ${FLACXX_INCLUDE_DIR})
