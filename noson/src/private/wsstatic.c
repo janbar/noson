@@ -123,6 +123,7 @@ static const WS_HEADER_TABLE ws_header_table[] = {
   { 15, "Content-Range",          "CONTENT-RANGE" },
   { 13, "Content-Type",           "CONTENT-TYPE" },
   { 5,  "ETag",                   "ETAG" },
+  { 7,  "Expect",                 "EXPECT" },
   { 8,  "Expires",                "EXPIRES" },
   { 5,  "Host",                   "HOST" },
   { 9,  "If-Match",               "IF-MATCH" },

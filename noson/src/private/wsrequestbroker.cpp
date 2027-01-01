@@ -244,6 +244,7 @@ WSRequestBroker::WSRequestBroker(TcpSocket* socket, bool secure, int timeout_ms)
 , m_hasContent(false)
 , m_contentChunked(false)
 , m_chunkNext(false)
+, m_expects100(false)
 , m_contentLength(0)
 , m_consumed(0)
 , m_chunkBuffer(nullptr)
@@ -427,6 +428,19 @@ bool WSRequestBroker::ParseQuery()
         else
           m_host.assign(newval);
         break;
+      case WS_HEADER_Expect:
+      {
+        std::string tmp = newval;
+        std::transform(tmp.cbegin(), tmp.cend(), tmp.begin(), ::toupper);
+        if (tmp != "100-CONTINUE")
+          ret = false;
+        else
+        {
+          m_expects100 = true;
+          m_requestHeaders.erase(token);
+        }
+        break;
+      }
       default:
         break;
       }

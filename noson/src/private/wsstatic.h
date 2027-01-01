@@ -86,6 +86,7 @@ typedef enum
   WS_HEADER_Content_Range,
   WS_HEADER_Content_Type,
   WS_HEADER_ETag,
+  WS_HEADER_Expect,
   WS_HEADER_Expires,
   WS_HEADER_Host,
   WS_HEADER_If_Match,

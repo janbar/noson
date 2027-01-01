@@ -84,6 +84,14 @@ namespace NSROOT
     bool PostReply(WS_STATUS status);
 
     /**
+     * Post an interim response, and reset the reply for reuse
+     * Note: Only valid at stage HEADER.
+     * @param status The reply status among 100-199
+     * @return true on success, else false
+     */
+    bool PostInterim(WS_STATUS status);
+
+    /**
      * Post the header with the given status, and initialize the content
      * stream. The stage move to CONTENT.
      * Note: Only valid at stage HEADER.

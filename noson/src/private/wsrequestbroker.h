@@ -67,6 +67,7 @@ namespace NSROOT
     bool IsKeepAlive() const { return m_keepAlive; }
     bool IsRewritten() const { return m_rewritten; }
     bool IsPathHidden() const { return m_pathIsHidden; }
+    bool Is100Expected() const { return m_expects100; }
     bool HasContent() const { return m_hasContent; }
     bool IsChunkedTransfer() const { return m_contentChunked; }
     size_t GetContentLength() const { return m_contentLength; }
@@ -111,6 +112,7 @@ namespace NSROOT
     bool m_hasContent;
     bool m_contentChunked;
     bool m_chunkNext;
+    bool m_expects100;
     size_t m_contentLength;
     size_t m_consumed;
     char* m_chunkBuffer;

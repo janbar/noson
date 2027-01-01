@@ -51,7 +51,6 @@ WSRequestReply::WSRequestReply(WSRequestBroker& rb)
 , m_stage(STAGE_HEADER)
 , m_chunked(nullptr)
 {
-  (void)ResetReply();
 }
 
 WSRequestReply::~WSRequestReply()
@@ -118,7 +117,6 @@ bool WSRequestReply::ResetReply()
     return false;
   }
   m_headers.clear();
-  SetHeader(WS_HEADER_Server, SERVER_SOFTWARE);
   return true;
 }
 
@@ -152,6 +150,9 @@ bool WSRequestReply::PostReply(WS_STATUS status)
   // setting the status will update the keep-alive state
   m_broker.SetStatus(status);
 
+  // define the server header
+  SetHeader(WS_HEADER_Server, SERVER_SOFTWARE);
+
   // do not change the connection header already configured for a specific
   // purpose (upgrade), otherwise, add the configuration based on the current
   // keep-alive status
@@ -164,7 +165,9 @@ bool WSRequestReply::PostReply(WS_STATUS status)
       std::string tmp;
       tmp.reserve(15);
       unsigned tm = (((unsigned)m_broker.GetTimeout() >> 3) * 8389U) >> 20;
-      tmp.append("timeout=").append(std::to_string(tm));
+      BUILTIN_BUFFER buf;
+      uint32_to_string(tm, &buf);
+      tmp.append("timeout=").append(buf.data);
       SetHeader(WS_HEADER_Keep_ALive, tmp);
     }
     else
@@ -194,6 +197,47 @@ bool WSRequestReply::PostReply(WS_STATUS status)
         return false;
     }
   }
+  return m_broker.ReplyData(WS_CRLF, WS_CRLF_LEN);
+}
+
+bool WSRequestReply::PostInterim(WS_STATUS status)
+{
+  if (m_stage != STAGE_HEADER)
+  {
+    DBG(DBG_ERROR, "%s: bad stage (%d)\n", __FUNCTION__, m_stage);
+    return false;
+  }
+  if (status == WS_STATUS_UNKNOWN)
+  {
+    DBG(DBG_ERROR, "%s: invalid status\n", __FUNCTION__);
+    return false;
+  }
+
+  std::string data;
+  data.reserve(127);
+  data.append(SERVER_PROTOCOL " ")
+      .append(ws_status_to_numstr(status))
+      .append(" ")
+      .append(ws_status_to_msgstr(status))
+      .append(WS_CRLF);
+
+  if (!m_broker.ReplyData(data.c_str(), data.size()))
+    return false;
+
+  for (auto& e : m_headers)
+  {
+    for (auto it = e.second.cbegin(); it != e.second.cend(); ++it)
+    {
+      data.assign(e.second.Name()).append(": ").append(*it);
+      data.append(WS_CRLF);
+      if (!m_broker.ReplyData(data.c_str(), data.size()))
+        return false;
+    }
+  }
+
+  // clear reply for reuse
+  ResetReply();
+
   return m_broker.ReplyData(WS_CRLF, WS_CRLF_LEN);
 }
 

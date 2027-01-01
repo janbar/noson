@@ -2,6 +2,7 @@
 #include "wsreplychunked.h"
 #include "wsrequestbroker.h"
 #include "wsstatic.h"
+#include "builtin.h"
 #include "debug.h"
 
 #include <cstring>
@@ -142,7 +143,8 @@ bool WSReplyChunked::WriteChunk(const char * data, int len)
 {
   DBG(DBG_PROTO, "%s: chunk %p (%u)\n", __FUNCTION__, &m_broker, (unsigned)len);
   char str[6 + WS_CRLF_LEN];
-  snprintf(str, sizeof(str), "%05x" WS_CRLF, (unsigned)len & 0xfffff);
+  uint64_to_struhex((unsigned)len & 0xfffff, str, 5, 1);
+  memcpy(str + 5, WS_CRLF, WS_CRLF_LEN);
   if (m_broker.ReplyData(str, 5 + WS_CRLF_LEN) &&
           m_broker.ReplyData(data, len) &&
           m_broker.ReplyData(WS_CRLF, WS_CRLF_LEN))
