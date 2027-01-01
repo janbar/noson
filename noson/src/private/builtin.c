@@ -21,10 +21,14 @@
 
 #include "builtin.h"
 
-#include <ctype.h>
-#include <stdlib.h>
-#include <stdio.h>
 #include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define isdigit_ascii(c) ((c) > 47 && (c) < 58)
+
+#define isspace_ascii(c) ((c) < 64 && ((4294983168ULL >> (c)) & 1))
 
 int string_to_int64(const char *str, int64_t *num)
 {
@@ -34,7 +38,7 @@ int string_to_int64(const char *str, int64_t *num)
 
   if (str == NULL)
     return -(EINVAL);
-  while (isspace(*str))
+  while (isspace_ascii(*str))
   {
     ++str;
   }
@@ -44,9 +48,9 @@ int string_to_int64(const char *str, int64_t *num)
     ++str;
     sign = -1;
   }
-  while (*str && !isspace(*str))
+  while (*str && !isspace_ascii(*str))
   {
-    if (!isdigit(*str))
+    if (!isdigit_ascii(*str))
       return -(EINVAL);
     val *= 10;
     val += ((*str) - '0');
@@ -71,7 +75,7 @@ int string_to_int32(const char *str, int32_t *num)
 
   if (str == NULL)
     return -(EINVAL);
-  while (isspace(*str))
+  while (isspace_ascii(*str))
   {
     ++str;
   }
@@ -81,9 +85,9 @@ int string_to_int32(const char *str, int32_t *num)
     ++str;
     sign = -1;
   }
-  while (*str && !isspace(*str))
+  while (*str && !isspace_ascii(*str))
   {
-    if (!isdigit(*str))
+    if (!isdigit_ascii(*str))
       return -(EINVAL);
     val *= 10;
     val += ((*str) - '0');
@@ -135,14 +139,14 @@ int string_to_uint32(const char *str, uint32_t *num)
 
   if (str == NULL)
     return -(EINVAL);
-  while (isspace(*str))
+  while (isspace_ascii(*str))
   {
     ++str;
   }
 
-  while (*str && !isspace(*str))
+  while (*str && !isspace_ascii(*str))
   {
-    if (!isdigit(*str))
+    if (!isdigit_ascii(*str))
       return -(EINVAL);
     val *= 10;
     val += ((*str) - '0');
@@ -281,76 +285,200 @@ void char_to_uhex(char c, BUILTIN_BUFFER *str)
   p[2] = '\0';
 }
 
-unsigned uint_to_strdec(unsigned u, char *str, unsigned len, int pad)
+unsigned uint64_to_struhex(uint64_t uval, char *buf, unsigned len, int pad)
 {
-  static const char g[10] = {
-    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
+  static const char g[16] = {
+  '0', '1', '2', '3', '4', '5', '6', '7',
+  '8', '9', 'A', 'B', 'C', 'D', 'E', 'F'
   };
-  if (len)
+
+  char data[24];
+  char *p = data + sizeof(data) - 1;
+
+  /* processing by group of 4 bits, and starting at the end */
+  while (uval >= 16)
   {
-    char *ptr = str, *end = str + len;
-    unsigned n = u, n10 = u / 10;
-    do
-    {
-      *ptr++ = g[n - n10 * 10];
-      n = n10;
-    } while ((n10 = n / 10) > 0 && ptr < end);
-    if (ptr < end)
-    {
-      /* push last digit */
-      if (n > 0)
-        *ptr++ = g[n];
-      /* padding */
-      if (pad)
-        while (ptr < end) *ptr++ = '0';
-    }
-    len = ptr - str;
-    /* reorder digits */
-    while (--ptr > str)
-    {
-      char c = *str;
-      *str = *ptr;
-      *ptr = c;
-      ++str;
-    }
+    const unsigned idx = (uval & 0xF);
+    uval = uval >> 4;
+    *--p = g[idx];
   }
+
+  /* processing the last group */
+  *--p = g[uval];
+
+  /* fill the output buffer */
+  unsigned ll = data + sizeof(data) - p - 1;
+  if (ll > len)
+  {
+    p += (ll - len);
+    memcpy(buf, p, len);
+    ll = len;
+  }
+  else if (pad)
+  {
+    unsigned c = len - ll;
+    memset(buf, 0x30, c);
+    memcpy(buf + c, p, ll);
+    ll = len;
+  }
+  else
+  {
+    memcpy(buf, p, ll);
+  }
+  return ll;
+}
+
+/**
+ * table of pairs from "00" to "99"
+ */
+static const char DIGITS_LUT[200] = {
+  '0','0','0','1','0','2','0','3','0','4','0','5','0','6','0','7',
+  '0','8','0','9','1','0','1','1','1','2','1','3','1','4','1','5',
+  '1','6','1','7','1','8','1','9','2','0','2','1','2','2','2','3',
+  '2','4','2','5','2','6','2','7','2','8','2','9','3','0','3','1',
+  '3','2','3','3','3','4','3','5','3','6','3','7','3','8','3','9',
+  '4','0','4','1','4','2','4','3','4','4','4','5','4','6','4','7',
+  '4','8','4','9','5','0','5','1','5','2','5','3','5','4','5','5',
+  '5','6','5','7','5','8','5','9','6','0','6','1','6','2','6','3',
+  '6','4','6','5','6','6','6','7','6','8','6','9','7','0','7','1',
+  '7','2','7','3','7','4','7','5','7','6','7','7','7','8','7','9',
+  '8','0','8','1','8','2','8','3','8','4','8','5','8','6','8','7',
+  '8','8','8','9','9','0','9','1','9','2','9','3','9','4','9','5',
+  '9','6','9','7','9','8','9','9' };
+
+unsigned int64_to_strdec(int64_t val, char *buf)
+{
+  char data[24];
+  char *p = data + sizeof(data) - 1;
+  uint64_t uval = (uint64_t)val;
+
+  if (val < 0)
+  {
+    *buf++ = '-';
+    uval = 0ULL - uval;
+  }
+
+  /* processing by pair of digit, and starting at the end */
+  while (uval >= 100)
+  {
+    const unsigned idx = (uval % 100) * 2;
+    uval /= 100UL;
+    *--p = DIGITS_LUT[idx + 1];
+    *--p = DIGITS_LUT[idx];
+  }
+
+  /* processing the last pair of digit, or single digit */
+  if (uval < 10)
+  {
+    *--p = (char)('0' + uval);
+  }
+  else
+  {
+    const unsigned idx = (unsigned)(uval) * 2;
+    *--p = DIGITS_LUT[idx + 1];
+    *--p = DIGITS_LUT[idx];
+  }
+
+  /* fill the output buffer */
+  unsigned len = data + sizeof(data) - p - 1;
+  memcpy(buf, p, len);
   return len;
 }
 
-unsigned uint64_to_strdec(uint64_t ul, char *str, unsigned len, int pad)
+unsigned uint64_to_strdec(uint64_t uval, char *buf, unsigned len, int pad)
 {
-  static const char g[10] = {
-    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
-  };
-  if (len)
+  char data[24];
+  char *p = data + sizeof(data) - 1;
+
+  /* processing by pair of digit, and starting at the end */
+  while (uval >= 100)
   {
-    char *ptr = str, *end = str + len;
-    uint64_t n = ul, n10 = ul / 10;
-    do
-    {
-      *ptr++ = g[n - n10 * 10];
-      n = n10;
-    } while ((n10 = n / 10) > 0 && ptr < end);
-    if (ptr < end)
-    {
-      /* push last digit */
-      if (n > 0)
-        *ptr++ = g[n];
-      /* padding */
-      if (pad)
-        while (ptr < end) *ptr++ = '0';
-    }
-    len = ptr - str;
-    /* reorder digits */
-    while (--ptr > str)
-    {
-      char c = *str;
-      *str = *ptr;
-      *ptr = c;
-      ++str;
-    }
+    const unsigned idx = (uval % 100) * 2;
+    uval /= 100UL;
+    *--p = DIGITS_LUT[idx + 1];
+    *--p = DIGITS_LUT[idx];
   }
-  return len;
+
+  /* processing the last pair of digit, or single digit */
+  if (uval < 10)
+  {
+    *--p = (char)('0' + uval);
+  }
+  else
+  {
+    const unsigned idx = (unsigned)(uval) * 2;
+    *--p = DIGITS_LUT[idx + 1];
+    *--p = DIGITS_LUT[idx];
+  }
+
+  /* fill the output buffer */
+  unsigned ll = data + sizeof(data) - p - 1;
+  if (ll > len)
+  {
+    p += (ll - len);
+    memcpy(buf, p, len);
+    ll = len;
+  }
+  else if (pad)
+  {
+    unsigned c = len - ll;
+    memset(buf, 0x30, c);
+    memcpy(buf + c, p, ll);
+    ll = len;
+  }
+  else
+  {
+    memcpy(buf, p, ll);
+  }
+  return ll;
+}
+
+unsigned uint_to_strdec(unsigned uval, char *buf, unsigned len, int pad)
+{
+  char data[16];
+  char *p = data + sizeof(data) - 1;
+
+  /* processing by pair of digit, and starting at the end */
+  while (uval >= 100)
+  {
+    const unsigned idx = (uval % 100) * 2;
+    uval /= 100U;
+    *--p = DIGITS_LUT[idx + 1];
+    *--p = DIGITS_LUT[idx];
+  }
+
+  /* processing the last pair of digit, or single digit */
+  if (uval < 10)
+  {
+    *--p = (char)('0' + uval);
+  }
+  else
+  {
+    const unsigned idx = (unsigned)(uval) * 2;
+    *--p = DIGITS_LUT[idx + 1];
+    *--p = DIGITS_LUT[idx];
+  }
+
+  /* fill the output buffer */
+  unsigned ll = data + sizeof(data) - p - 1;
+  if (ll > len)
+  {
+    p += (ll - len);
+    memcpy(buf, p, len);
+    ll = len;
+  }
+  else if (pad)
+  {
+    unsigned c = len - ll;
+    memset(buf, 0x30, c);
+    memcpy(buf + c, p, ll);
+    ll = len;
+  }
+  else
+  {
+    memcpy(buf, p, ll);
+  }
+  return ll;
 }
 
 time_t __timegm(struct tm *utctime_tm)
@@ -453,7 +581,7 @@ int string_to_time(const char *str, time_t *time)
 
   for (i = 0; i < len; ++i)
   {
-    if (buf[i] && !isdigit(buf[i]))
+    if (buf[i] && !isdigit_ascii(buf[i]))
     {
       fprintf(stderr, "%s: expected numeral at '%s'[%d]\n", __func__, str, i);
       goto err;
@@ -596,10 +724,33 @@ void time_to_httptime(time_t time, BUILTIN_BUFFER *str)
     str->data[0] = '\0';
     return;
   }
-  sprintf(str->data, "%s, %2.2d %s %4.4d %2.2d:%2.2d:%2.2d GMT",
-          dw[time_tm.tm_wday], time_tm.tm_mday, my[time_tm.tm_mon],
-          time_tm.tm_year + 1900, time_tm.tm_hour, time_tm.tm_min,
-          time_tm.tm_sec);
+  char * p = str->data;
+  memcpy(p, dw[time_tm.tm_wday], 3);
+  p += 3;
+  *p++ = ',';
+  *p++ = ' ';
+  uint_to_strdec(time_tm.tm_mday, p, 2, 1);
+  p += 2;
+  *p++ = ' ';
+  memcpy(p, my[time_tm.tm_mon], 3);
+  p += 3;
+  *p++ = ' ';
+  uint_to_strdec(time_tm.tm_year + 1900, p, 4, 1);
+  p += 4;
+  *p++ = ' ';
+  uint_to_strdec(time_tm.tm_hour, p, 2, 1);
+  p += 2;
+  *p++ = ':';
+  uint_to_strdec(time_tm.tm_min, p, 2, 1);
+  p += 2;
+  *p++ = ':';
+  uint_to_strdec(time_tm.tm_sec, p, 2, 1);
+  p += 2;
+  *p++ = ' ';
+  *p++ = 'G';
+  *p++ = 'M';
+  *p++ = 'T';
+  *p = '\0';
 }
 
 tz_t *time_tz(time_t time, tz_t* tz) {
@@ -611,6 +762,16 @@ tz_t *time_tz(time_t time, tz_t* tz) {
   tz->tz_dir = minutes < 0 ? (-1) : 1;
   tz->tz_hour = tz->tz_dir * minutes / 60;
   tz->tz_min  = ( tz->tz_dir * minutes ) - tz->tz_hour * 60;
-  sprintf(tz->tz_str, "%+2.2d:%2.2d", tz->tz_dir * tz->tz_hour, (unsigned)(tz->tz_min) % 60);
+  char * p = tz->tz_str;
+  if (tz->tz_dir < 0)
+    *p++ = '-';
+  else
+    *p++ = '+';
+  uint_to_strdec(tz->tz_hour, p, 2, 1);
+  p += 2;
+  *p++ = ':';
+  uint_to_strdec((unsigned)(tz->tz_min) % 60, p, 2, 1);
+  p += 2;
+  *p = '\0';
   return tz;
 }

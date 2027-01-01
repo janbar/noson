@@ -76,69 +76,44 @@ extern void char_to_hex(char c, BUILTIN_BUFFER *str);
 #define char_to_uhex __charuhex
 extern void char_to_uhex(char c, BUILTIN_BUFFER *str);
 
-#define int64_to_string __int64str
-static CC_INLINE void int64_to_string(int64_t num, BUILTIN_BUFFER *str)
-{
-  snprintf(str->data, sizeof(BUILTIN_BUFFER), "%lld", (long long)num);
-}
+#define uint64_to_struhex __uint64uhex
+extern unsigned uint64_to_struhex(uint64_t uval, char *buf, unsigned len, int pad);
 
-#define int32_to_string __int32str
-static CC_INLINE void int32_to_string(int32_t num, BUILTIN_BUFFER *str)
-{
-  snprintf(str->data, sizeof(BUILTIN_BUFFER), "%ld", (long)num);
-}
+#define int64_to_strdec __int64strdec
+extern unsigned int64_to_strdec(int64_t val, char *buf);
 
-#define int16_to_string __int16str
-static CC_INLINE void int16_to_string(int16_t num, BUILTIN_BUFFER *str)
-{
-  snprintf(str->data, sizeof(BUILTIN_BUFFER), "%d", num);
-}
+#define int64_to_string(num, pstr) \
+  do{(pstr)->data[int64_to_strdec(num, (pstr)->data)]='\0';}while(0)
 
-#define int8_to_string __int8str
-static CC_INLINE void int8_to_string(int8_t num, BUILTIN_BUFFER *str)
-{
-  snprintf(str->data, sizeof(BUILTIN_BUFFER), "%d", num);
-}
+#define int32_to_string(num, pstr) \
+  do{(pstr)->data[int64_to_strdec(num, (pstr)->data)]='\0';}while(0)
 
-#define uint_to_strdec __uintstrdec
-extern unsigned uint_to_strdec(unsigned u, char *str, unsigned len, int pad);
+#define int16_to_string(num, pstr) \
+  do{(pstr)->data[int64_to_strdec(num, (pstr)->data)]='\0';}while(0)
 
-#define uint32_to_string __uint32str
-static CC_INLINE void uint32_to_string(uint32_t num, BUILTIN_BUFFER *str)
-{
-  unsigned len = uint_to_strdec(num, str->data, 10, 0);
-  str->data[len] = '\0';
-}
-
-#define uint16_to_string __uint16str
-static CC_INLINE void uint16_to_string(uint16_t num, BUILTIN_BUFFER *str)
-{
-  unsigned len = uint_to_strdec(num, str->data, 5, 0);
-  str->data[len] = '\0';
-}
-
-#define uint8_to_string __uint8str
-static CC_INLINE void uint8_to_string(uint8_t num, BUILTIN_BUFFER *str)
-{
-  unsigned len = uint_to_strdec(num, str->data, 3, 0);
-  str->data[len] = '\0';
-}
+#define int8_to_string(num, pstr) \
+  do{(pstr)->data[int64_to_strdec(num, (pstr)->data)]='\0';}while(0)
 
 #define uint64_to_strdec __uint64strdec
-extern unsigned uint64_to_strdec(uint64_t u, char *str, unsigned len, int pad);
+extern unsigned uint64_to_strdec(uint64_t uval, char *buf, unsigned len, int pad);
 
-#define uint64_to_string __uint64str
-static CC_INLINE void uint64_to_string(uint64_t num, BUILTIN_BUFFER *str)
-{
-  unsigned len = uint64_to_strdec(num, str->data, 20, 0);
-  str->data[len] = '\0';
-}
+#define uint_to_strdec __uintstrdec
+extern unsigned uint_to_strdec(unsigned uval, char *buf, unsigned len, int pad);
 
-#define double_to_string __doublestr
-static CC_INLINE void double_to_string(double dbl, BUILTIN_BUFFER *str)
-{
-  snprintf(str->data, sizeof(BUILTIN_BUFFER), "%.12g", dbl);
-}
+#define uint32_to_string(num, pstr) \
+  do{(pstr)->data[uint_to_strdec(num, (pstr)->data, 10, 0)]='\0';}while(0)
+
+#define uint16_to_string(num, pstr) \
+  do{(pstr)->data[uint_to_strdec(num, (pstr)->data, 5, 0)]='\0';}while(0)
+
+#define uint8_to_string(num, pstr) \
+  do{(pstr)->data[uint_to_strdec(num, (pstr)->data, 3, 0)]='\0';}while(0)
+
+#define uint64_to_string(num, pstr) \
+  do{(pstr)->data[uint64_to_strdec(num, (pstr)->data, 20, 0)]='\0';}while(0)
+
+#define double_to_string(dbl, pstr) \
+  snprintf((pstr)->data, sizeof(BUILTIN_BUFFER), "%.12g", dbl)
 
 #define TIMESTAMP_UTC_LEN (sizeof("YYYY-MM-DDTHH:MM:SSZ") - 1)
 #define TIMESTAMP_LEN     (sizeof("YYYY-MM-DDTHH:MM:SS") - 1)
