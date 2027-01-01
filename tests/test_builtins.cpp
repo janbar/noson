@@ -192,6 +192,9 @@ TEST_CASE("uint_to_strdec")
   len = uint_to_strdec(0, buf.data, 10, 1);
   REQUIRE( len == 10 );
   REQUIRE( std::string(buf.data, len) == "0000000000" );
+
+  uint32_to_string(3456789012, &buf);
+  REQUIRE( std::string(buf.data) == "3456789012" );
 }
 
 TEST_CASE("uint64_to_strdec")
@@ -210,6 +213,9 @@ TEST_CASE("uint64_to_strdec")
   len = uint64_to_strdec(0LL, buf.data, 22, 1);
   REQUIRE( len == 22 );
   REQUIRE( std::string(buf.data, len) == "0000000000000000000000" );
+
+  uint64_to_string(12345678901234567890ULL, &buf);
+  REQUIRE( std::string(buf.data) == "12345678901234567890" );
 }
 
 TEST_CASE("string_to_time")
