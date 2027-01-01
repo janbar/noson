@@ -42,7 +42,7 @@ namespace OS
     ThreadPool(unsigned size);
     ~ThreadPool();
 
-    bool enqueue(Worker* worker);
+    void enqueue(Worker* worker);
 
     unsigned max_size() const { return m_maxSize; }
 
@@ -75,16 +75,20 @@ namespace OS
     volatile bool m_suspended;
     volatile bool m_empty;
 
-    PooledThread*             m_pool;
+    PooledThread*             m_pooledThread;
     std::queue<Worker*>       m_queue;
     mutable Mutex             m_mutex;
     Condition<volatile bool>  m_condition;
     Event                     m_queueFill;
     Event                     m_queueEmpty;
 
-    Worker* pop_queue(PooledThread* pt);
-    void wait_queue(PooledThread* pt);
+    Worker* pop_queue();
+    void wait_queue();
     void __resize();
+
+    PooledThread* create_thread_unlocked();
+    void finalize_thread_unlocked(PooledThread* thread);
+    void finalize_thread(PooledThread* thread);
   };
 
   class Worker

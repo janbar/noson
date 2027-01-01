@@ -37,35 +37,42 @@ namespace OS
 {
   class ThreadPool::PooledThread : public Thread
   {
+    ThreadPool&     p_pool;   /// the pool owns this thread
+    PooledThread*   p_next;   /// link to next
+    PooledThread*   p_prev;   /// link to previous
+
   public:
-    static PooledThread * create_thread_unlocked(ThreadPool& pool)
+    PooledThread(ThreadPool& pool, PooledThread* next)
+    : Thread()
+    , p_pool(pool)
+    , p_next(next)
+    , p_prev(nullptr)
     {
-      PooledThread* p = new PooledThread(pool);
-      // chain the new thread in the linked list
-      if (pool.m_pool)
-      {
-        p->_old = pool.m_pool;
-        pool.m_pool->_new = p;
-      }
-      pool.m_pool = p;
-      // update the pool size
-      pool.m_poolSize += 1;
-
+      // link next to this
+      if (next)
+        next->p_prev = this;
       // enable the implicit finalizer
-      p->m_finalizeOnStop = true;
-
-      return p;
+      m_finalizeOnStop = true;
     }
 
-    PooledThread* next() { return _old; }
+    virtual ~PooledThread()
+    {
+      if (p_prev)
+        p_prev->p_next = p_next;
+      if (p_next)
+        p_next->p_prev = p_prev;
+    }
 
+    PooledThread* next() { return p_next; }
+
+  protected:
     void* process(void)
     {
       bool waiting = false;
 
       while (!is_stopped())
       {
-        Worker* worker = _pool.pop_queue(this);
+        Worker* worker = p_pool.pop_queue();
         if (worker != nullptr)
         {
           worker->process();
@@ -74,7 +81,7 @@ namespace OS
         }
         else if (!waiting)
         {
-          _pool.wait_queue(this);
+          p_pool.wait_queue();
           waiting = true;
         }
         else
@@ -86,42 +93,8 @@ namespace OS
 
     void finalize(void)
     {
-      LockGuard lock(_pool.m_mutex);
-      // update the pool size
-      _pool.m_poolSize -= 1;
-      // unchain this from the linked list
-      if (_new)
-      {
-        _new->_old = _old;
-        if (_old)
-          _old->_new = _new;
-      }
-      else if (_old)
-      {
-        // cut the head
-        _old->_new = nullptr;
-        _pool.m_pool = _old;
-      }
-      else
-      {
-        _pool.m_pool = nullptr;
-        _pool.m_empty = true;
-        _pool.m_condition.notify_all();
-      }
-      delete this;
+      p_pool.finalize_thread(this);
     }
-
-  private:
-    ThreadPool&     _pool;      /// the owner
-    PooledThread*   _old;       /// the link to old
-    PooledThread*   _new;       /// the link to new
-
-    PooledThread(ThreadPool& pool)
-    : Thread()
-    , _pool(pool)
-    , _old(nullptr)
-    , _new(nullptr)
-    { }
   };
 } // namespace OS
 } // namespace NSROOT
@@ -135,7 +108,7 @@ ThreadPool::ThreadPool()
 , m_stopped(false)
 , m_suspended(false)
 , m_empty(false)
-, m_pool(nullptr)
+, m_pooledThread(nullptr)
 {
 }
 
@@ -147,7 +120,7 @@ ThreadPool::ThreadPool(unsigned size)
 , m_stopped(false)
 , m_suspended(false)
 , m_empty(false)
-, m_pool(nullptr)
+, m_pooledThread(nullptr)
 {
 }
 
@@ -163,49 +136,42 @@ ThreadPool::~ThreadPool()
     m_queue.pop();
   }
   // Finalize all running
-  if (m_pool)
+  if (m_pooledThread)
   {
     m_empty = false;
     // Signal stop
-    PooledThread* it = m_pool;
+    PooledThread* thread = m_pooledThread;
     do
     {
-      it->stop_thread(false);
-      it = it->next();
-    } while (it != nullptr);
+      thread->stop_thread(false);
+      thread = thread->next();
+    } while (thread != nullptr);
     // Wake sleeper
     m_queueFill.notify_all();
     // Waiting all finalized
     m_condition.wait(m_mutex, m_empty);
   }
+  // note: mutex will be unlocked in its destructor
 }
 
-bool ThreadPool::enqueue(Worker* worker)
+void ThreadPool::enqueue(Worker* worker)
 {
   assert(worker->m_queued != true);
   LockGuard lock(m_mutex);
-  if (!m_stopped)
+  if (m_stopped)
+    delete worker;
+  else
   {
     worker->m_queued = true;
     m_queue.push(worker);
     if (!m_suspended)
     {
       if (m_waitingCount)
-      {
-        // Wake a thread
-        m_queueFill.notify_one();
-        return true;
-      }
+        m_queueFill.notify_one(); // Wake a thread
       else
-      {
         __resize();
-        return true;
-      }
     }
-    // Delayed work
-    return true;
   }
-  return false;
 }
 
 void ThreadPool::set_max_size(unsigned size)
@@ -299,9 +265,8 @@ bool ThreadPool::is_stopped() const
   return m_stopped;
 }
 
-Worker* ThreadPool::pop_queue(PooledThread* pt)
+Worker* ThreadPool::pop_queue()
 {
-  (void)pt;
   LockGuard lock(m_mutex);
   if (!m_suspended)
   {
@@ -316,9 +281,8 @@ Worker* ThreadPool::pop_queue(PooledThread* pt)
   return nullptr;
 }
 
-void ThreadPool::wait_queue(PooledThread* pt)
+void ThreadPool::wait_queue()
 {
-  (void)pt;
   m_mutex.lock();
   ++m_waitingCount;
   unsigned millisec = m_keepAlive;
@@ -337,24 +301,58 @@ void ThreadPool::__resize()
     {
       if (m_poolSize >= m_maxSize)
         break;
-      PooledThread* pt = PooledThread::create_thread_unlocked(*this);
+      PooledThread* thread = create_thread_unlocked();
       // The new thread will check the queue
-      if (!pt->start_thread(false))
-        pt->finalize();
+      if (thread && !thread->start_thread(false))
+        finalize_thread_unlocked(thread);
     }
   }
   else if (m_poolSize > m_maxSize)
   {
     unsigned i = m_poolSize - m_maxSize;
-    PooledThread* it = m_pool;
-    while (it && i > 0)
+    PooledThread* thread = m_pooledThread;
+    while (thread && i > 0)
     {
-      it->stop_thread(false);
-      it = it->next();
+      thread->stop_thread(false);
+      thread = thread->next();
       --i;
     }
     // Wake up the waiting threads to stop
     if (m_waitingCount)
         m_queueFill.notify_all();
   }
+}
+
+ThreadPool::PooledThread* ThreadPool::create_thread_unlocked()
+{
+  PooledThread* thread = new PooledThread(*this, m_pooledThread);
+  if (thread)
+  {
+    m_pooledThread = thread;
+    // update the pool size
+    m_poolSize += 1;
+  }
+  return thread;
+}
+
+void ThreadPool::finalize_thread_unlocked(PooledThread* thread)
+{
+  if (thread == m_pooledThread)
+    m_pooledThread = thread->next();
+  // update the pool size
+  m_poolSize -= 1;
+  // destroy the thread
+  delete thread;
+  // was it the last one ?
+  if (m_pooledThread == nullptr)
+  {
+    m_empty = true;
+    m_condition.notify_all();
+  }
+}
+
+void ThreadPool::finalize_thread(PooledThread* thread)
+{
+  LockGuard lock(m_mutex);
+  finalize_thread_unlocked(thread);
 }
